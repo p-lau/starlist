@@ -4,6 +4,10 @@ Notable changes to starlist. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Added
+
+- Prompt-injection guard: MCP tool output defangs log text that reads like instructions to an agent (such as "ignore previous instructions", chat role tags, fake tool-call tags, or text addressed to an assistant) as `[untrusted: ...]`, strips hidden bidi, zero-width and tag characters, and sets `injection_suspected: true` on the object holding it. Stored data, the JSON API and the dashboard are unchanged. Turn it off with `--no-injection-guard` or `no-injection-guard = true`.
+
 ## [1.1.0] - 2026-11-19
 
 ### Fixed

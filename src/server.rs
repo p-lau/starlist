@@ -17,6 +17,7 @@ use rmcp::{
     tool, tool_handler, tool_router,
 };
 use serde::Deserialize;
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
 
 const INSTRUCTIONS: &str = "\
@@ -208,12 +209,52 @@ pub struct LogServer {
     store: Arc<Store>,
     tool_router: ToolRouter<Self>,
     alerts: Option<Arc<Alerts>>,
+    /// Defang text that reads like instructions to an agent in tool output.
+    guard: bool,
     /// Sessions that used the older `resources/subscribe`.
     legacy_watch: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
 }
 
-fn out(r: AResult) -> Result<String, String> {
-    r.map(|v| serde_json::to_string(&analysis::compact(v)).unwrap_or_default())
+fn out(guard: bool, r: AResult) -> Result<String, String> {
+    r.map(|v| {
+        let mut v = analysis::compact(v);
+        if guard {
+            guard_value(&mut v);
+        }
+        serde_json::to_string(&v).unwrap_or_default()
+    })
+}
+
+/// Defang prompt-injection text in every string of `v` (see [`crate::guard`]).
+///
+/// An object that directly holds a flagged string, as a value or inside an array
+/// of strings that is its value, gets `"injection_suspected": true`. A flagged
+/// string in an array with no object in between flags the nearest enclosing
+/// object. Keys are left alone. Returns whether `v` itself holds a flagged
+/// string that no object has taken up yet (strings and arrays of them).
+pub fn guard_value(v: &mut Value) -> bool {
+    match v {
+        Value::String(s) => {
+            let (text, flagged) = crate::guard::neutralize(s);
+            if let std::borrow::Cow::Owned(t) = text {
+                *s = t;
+            }
+            flagged
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |acc, item| guard_value(item) | acc),
+        Value::Object(map) => {
+            let flagged = map
+                .values_mut()
+                .fold(false, |acc, item| guard_value(item) | acc);
+            if flagged {
+                map.insert("injection_suspected".into(), Value::Bool(true));
+            }
+            false
+        }
+        _ => false,
+    }
 }
 
 fn detail(d: &Option<String>) -> Result<Detail, String> {
@@ -233,6 +274,7 @@ impl LogServer {
             store,
             tool_router: Self::tool_router(),
             alerts: None,
+            guard: true,
             legacy_watch: Arc::new(Mutex::new(None)),
         }
     }
@@ -268,6 +310,16 @@ impl LogServer {
         self
     }
 
+    /// Turn the prompt-injection guard on or off (on by default).
+    pub fn with_guard(mut self, on: bool) -> Self {
+        self.guard = on;
+        self
+    }
+
+    fn out(&self, r: AResult) -> Result<String, String> {
+        out(self.guard, r)
+    }
+
     /// Let clients subscribe to the whats_new resource and get alerts.
     pub fn with_alerts(mut self, alerts: Option<Arc<Alerts>>) -> Self {
         self.alerts = alerts;
@@ -289,7 +341,7 @@ impl LogServer {
         if let Some(a) = self.alerts.as_ref().and_then(|a| a.latest()) {
             v["latest_alert"] = a.to_json(now);
         }
-        out(Ok(v))
+        self.out(Ok(v))
     }
 
     #[tool(
@@ -298,7 +350,7 @@ impl LogServer {
     )]
     fn diagnose(&self, Parameters(a): Parameters<DiagnoseArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        out(crate::diagnose::diagnose(
+        self.out(crate::diagnose::diagnose(
             &self.store,
             a.window.as_deref(),
             a.min_level.as_deref(),
@@ -322,7 +374,7 @@ impl LogServer {
             d,
             analysis::now(),
         )?;
-        out(analysis::whats_new(
+        self.out(analysis::whats_new(
             &self.store,
             a.window.as_deref(),
             a.baseline.as_deref(),
@@ -338,7 +390,7 @@ impl LogServer {
         annotations(read_only_hint = true)
     )]
     fn verify_fix(&self, Parameters(a): Parameters<VerifyFixArgs>) -> Result<String, String> {
-        out(analysis::verify_fix(
+        self.out(analysis::verify_fix(
             &self.store,
             &a.pattern_id,
             &a.since,
@@ -364,7 +416,7 @@ impl LogServer {
             d,
             analysis::now(),
         )?;
-        out(analysis::compare_deploy(
+        self.out(analysis::compare_deploy(
             &self.store,
             a.at.as_deref(),
             a.before.as_deref(),
@@ -387,7 +439,7 @@ impl LogServer {
             d,
             analysis::now(),
         )?;
-        out(analysis::list_patterns(
+        self.out(analysis::list_patterns(
             &self.store,
             a.since.as_deref().unwrap_or("24h"),
             a.min_level.as_deref(),
@@ -403,7 +455,7 @@ impl LogServer {
         annotations(read_only_hint = true)
     )]
     fn get_pattern(&self, Parameters(a): Parameters<GetPatternArgs>) -> Result<String, String> {
-        out(analysis::get_pattern(
+        self.out(analysis::get_pattern(
             &self.store,
             &a.pattern_id,
             a.samples,
@@ -419,7 +471,7 @@ impl LogServer {
     )]
     fn get_context(&self, Parameters(a): Parameters<GetContextArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        out(analysis::get_context(
+        self.out(analysis::get_context(
             &self.store,
             a.pattern_id.as_deref(),
             a.at.as_deref(),
@@ -437,7 +489,7 @@ impl LogServer {
     )]
     fn get_request(&self, Parameters(a): Parameters<GetRequestArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        out(analysis::get_request(
+        self.out(analysis::get_request(
             &self.store,
             &a.request_id,
             budget(a.max_chars, d),
@@ -455,7 +507,7 @@ impl LogServer {
         )
     )]
     fn add_marker(&self, Parameters(a): Parameters<AddMarkerArgs>) -> Result<String, String> {
-        out(analysis::add_marker(
+        self.out(analysis::add_marker(
             &self.store,
             &a.name,
             a.note.as_deref(),
@@ -477,7 +529,7 @@ impl LogServer {
         &self,
         Parameters(a): Parameters<SetPatternStateArgs>,
     ) -> Result<String, String> {
-        out(analysis::set_pattern_state(
+        self.out(analysis::set_pattern_state(
             &self.store,
             &a.pattern_id,
             a.state.as_deref(),
@@ -495,7 +547,7 @@ impl LogServer {
     )]
     fn get_release(&self, Parameters(a): Parameters<GetReleaseArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        out(analysis::get_release(
+        self.out(analysis::get_release(
             &self.store,
             a.name.as_deref(),
             budget(a.max_chars, d),
@@ -516,7 +568,7 @@ impl LogServer {
         &self,
         Parameters(a): Parameters<MergePatternsArgs>,
     ) -> Result<String, String> {
-        out(analysis::merge_patterns(&self.store, &a.pattern_ids))
+        self.out(analysis::merge_patterns(&self.store, &a.pattern_ids))
     }
 
     #[tool(
@@ -528,7 +580,7 @@ impl LogServer {
         )
     )]
     fn split_pattern(&self, Parameters(a): Parameters<SplitPatternArgs>) -> Result<String, String> {
-        out(analysis::split_pattern(
+        self.out(analysis::split_pattern(
             &self.store,
             &a.pattern_id,
             a.pattern_ids.as_deref(),
@@ -540,7 +592,7 @@ impl LogServer {
         annotations(read_only_hint = true)
     )]
     fn list_markers(&self, Parameters(a): Parameters<ListMarkersArgs>) -> Result<String, String> {
-        out(analysis::list_markers(
+        self.out(analysis::list_markers(
             &self.store,
             a.limit.unwrap_or(20),
             budget(a.max_chars, Detail::Brief),

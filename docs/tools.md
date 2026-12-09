@@ -15,11 +15,13 @@ Arguments:
 
 Output fields:
 - `causes`
+- `causes[].injection_suspected`
 - `causes[].kind`
 - `causes[].level`
 - `causes[].location`
 - `causes[].pattern_id`
 - `causes[].request_id`
+- `causes[].samples`
 - `causes[].started_with`
 - `causes[].template`
 - `causes[].why`
@@ -46,6 +48,7 @@ Output fields:
 - `findings[].example_request`
 - `findings[].first_release`
 - `findings[].first_seen`
+- `findings[].injection_suspected`
 - `findings[].kind`
 - `findings[].last_seen`
 - `findings[].level`

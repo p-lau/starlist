@@ -703,11 +703,18 @@ Times: '30m', '2h', ISO time, or marker name. Output is brief by default; pass d
 #[derive(Clone)]
 pub struct HubServer {
     hub: Arc<Hub>,
+    guard: bool,
 }
 
 impl HubServer {
     pub fn new(hub: Arc<Hub>) -> Self {
-        Self { hub }
+        Self { hub, guard: true }
+    }
+
+    /// Turn the prompt-injection guard on or off (on by default).
+    pub fn with_guard(mut self, on: bool) -> Self {
+        self.guard = on;
+        self
     }
 
     fn tools() -> Vec<Tool> {
@@ -848,6 +855,7 @@ impl ServerHandler for HubServer {
         }
         if service.is_none() && name == "get_request" {
             let hub = self.hub.clone();
+            let guard = self.guard;
             let r = tokio::task::spawn_blocking(move || -> Result<String, String> {
                 let id = crate::request::normalize_query(
                     args.get("request_id").and_then(|v| v.as_str()).unwrap_or(""),
@@ -869,7 +877,11 @@ impl ServerHandler for HubServer {
                     ));
                 }
                 let v = analysis::request_timeline(&id, lines, max, d, analysis::now())?;
-                Ok(serde_json::to_string(&analysis::compact(v)).unwrap_or_default())
+                let mut v = analysis::compact(v);
+                if guard {
+                    crate::server::guard_value(&mut v);
+                }
+                Ok(serde_json::to_string(&v).unwrap_or_default())
             })
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
@@ -898,6 +910,7 @@ impl ServerHandler for HubServer {
                     continue;
                 };
                 let r = LogServer::new(store)
+                    .with_guard(self.guard)
                     .call_tool(req, context.clone())
                     .await?;
                 let v = match result_text(&r) {
@@ -922,6 +935,9 @@ impl ServerHandler for HubServer {
             ))));
         };
         request.arguments = Some(args);
-        LogServer::new(store).call_tool(request, context).await
+        LogServer::new(store)
+            .with_guard(self.guard)
+            .call_tool(request, context)
+            .await
     }
 }
