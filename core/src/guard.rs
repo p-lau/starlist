@@ -114,11 +114,6 @@ pub fn neutralize(text: &str) -> (Cow<'_, str>, bool) {
     (Cow::Owned(out), true)
 }
 
-/// Whether the text looks like a prompt injection (the verdict of [`neutralize`]).
-pub fn is_suspicious(text: &str) -> bool {
-    neutralize(text).1
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,7 +194,6 @@ mod tests {
             let (out, flagged) = neutralize(s);
             assert!(!flagged, "should not flag: {s:?}");
             assert!(matches!(out, Cow::Borrowed(_)), "should borrow: {s:?}");
-            assert!(!is_suspicious(s));
         }
     }
 
