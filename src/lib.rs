@@ -29,4 +29,4 @@ pub mod timing;
 
 // The log engine lives in starlist-core; re-exported so `starlist::pattern`
 // and friends keep working.
-pub use starlist_core::{location, merge, pattern, redact, request};
+pub use starlist_core::{guard, location, merge, pattern, redact, request};

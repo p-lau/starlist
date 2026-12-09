@@ -5,6 +5,7 @@
 //! code location. No storage, async runtime or network: the collector adds
 //! those on top.
 
+pub mod guard;
 pub mod location;
 pub mod merge;
 pub mod pattern;
