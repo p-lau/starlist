@@ -19,6 +19,7 @@ From 1.0.0, within a major version:
 - Tool descriptions and the MCP instructions, which are written for agents and get tuned.
 - Wording inside text fields (`why`, `note`, `template` masking of new formats), ranking and thresholds of findings, and answer sizes within the documented limits.
 - What redaction catches: it only ever catches more.
+- What the prompt-injection guard flags and defangs: the markers are heuristics and get tuned, so more or fewer phrases may be caught in a minor release. The `[untrusted: ...]` format and the `injection_suspected` field are stable.
 - The dashboard, which isn't an interface.
 
 ## starlist-core

@@ -8,7 +8,8 @@ UI.
 - Times are ISO 8601 in UTC with milliseconds (`2026-11-06T11:00:00.000Z`).
 - Counts and rates are numbers; rates are per hour.
 - Text is the full redacted sample or line (up to 8,000 characters), with no
-  stack-trace trimming.
+  stack-trace trimming. The API and the dashboard show it as stored; only MCP
+  tool output is defanged against prompt injection.
 - Lists page with `limit` and `offset` and say how many there are in `total`.
 - Errors are `{"error": "..."}` with status 400 (bad input), 404 (unknown
   pattern, request or route) or 500.

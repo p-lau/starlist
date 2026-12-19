@@ -141,6 +141,7 @@ Open `http://127.0.0.1:7341/`, or point your agent at it and ask what went wrong
 - Listens on `127.0.0.1` by default. Beyond localhost it requires a bearer token.
 - No TLS of its own: put a reverse proxy in front, or use an SSH tunnel.
 - Redaction can't know every secret your app logs. Add `--redact` rules, or use `--no-raw` to keep no raw lines at all.
+- Log text can be written by an attacker (a search query, a header). Tools defang text that reads like instructions to an agent ("ignore previous instructions", role tags such as `<|im_start|>`, fake tool calls, hidden bidi or zero-width characters): the phrase is returned as `[untrusted: ...]`, invisible characters are removed, and the object holding it gets `"injection_suspected": true`. Stored data is unchanged, and the API and dashboard show it as stored. Heuristics miss things, so keep treating log text as data. `--no-injection-guard` (or `no-injection-guard = true` in `starlist.toml`) turns it off.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 

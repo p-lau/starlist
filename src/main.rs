@@ -343,6 +343,10 @@ struct McpArgs {
     /// Don't serve the JSON API at /api/v1 (MCP only).
     #[arg(long)]
     no_api: bool,
+    /// Return log text to agents as is, without defanging text that reads like
+    /// instructions to an agent (prompt injection).
+    #[arg(long)]
+    no_injection_guard: bool,
     /// Let a web UI on this origin call the API from a browser, like
     /// "http://localhost:5173" (repeatable). Off by default.
     #[arg(long = "cors-origin")]
@@ -717,6 +721,7 @@ async fn run_mcp(
     if mcp.stdio {
         eprintln!("starlist: serving MCP over stdio");
         let svc = LogServer::new(store)
+            .with_guard(!mcp.no_injection_guard)
             .with_alerts(alerts)
             .with_tools(mcp.tool_set()?.as_deref())
             .serve(rmcp::transport::stdio())
@@ -746,6 +751,7 @@ fn http_config(
         dashboard: api && !mcp.no_dashboard,
         prometheus: mcp.prometheus,
         tools: mcp.tool_set()?,
+        injection_guard: !mcp.no_injection_guard,
     })
 }
 
@@ -908,6 +914,7 @@ async fn main() -> Result<()> {
                     "starlist: serving hub MCP over stdio (collectors can't push over stdio)"
                 );
                 let svc = starlist::hub::HubServer::new(hub)
+                    .with_guard(!mcp.no_injection_guard)
                     .serve(rmcp::transport::stdio())
                     .await?;
                 svc.waiting().await?;

@@ -40,7 +40,7 @@ pub(crate) async fn require_bearer(
 }
 
 /// What the HTTP server serves and how it guards it.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct HttpConfig {
     /// Require `Authorization: Bearer <token>` on `/mcp` and `/api`.
     pub token: Option<String>,
@@ -58,6 +58,25 @@ pub struct HttpConfig {
     pub prometheus: bool,
     /// Offer only these MCP tools; `None` offers them all.
     pub tools: Option<Vec<String>>,
+    /// Defang text that reads like instructions to an agent in MCP output.
+    pub injection_guard: bool,
+}
+
+impl Default for HttpConfig {
+    /// Everything off except the injection guard.
+    fn default() -> Self {
+        Self {
+            token: None,
+            allowed_hosts: Vec::new(),
+            alerts: None,
+            api: false,
+            cors_origins: Vec::new(),
+            dashboard: false,
+            prometheus: false,
+            tools: None,
+            injection_guard: true,
+        }
+    }
 }
 
 /// The `/mcp` endpoint only (and the API, which is on by default).
@@ -78,6 +97,7 @@ pub fn router(
             dashboard: false,
             prometheus: false,
             tools: None,
+            injection_guard: true,
         },
     )
 }
@@ -96,8 +116,10 @@ pub fn app(store: Arc<Store>, cfg: HttpConfig) -> axum::Router {
     let alerts = cfg.alerts.clone();
     let mcp_store = store.clone();
     let tools = cfg.tools.clone();
+    let guard = cfg.injection_guard;
     let mcp = mcp_service(&cfg, move || {
         Ok(LogServer::new(mcp_store.clone())
+            .with_guard(guard)
             .with_alerts(alerts.clone())
             .with_tools(tools.as_deref()))
     });
@@ -130,8 +152,9 @@ pub fn app(store: Arc<Store>, cfg: HttpConfig) -> axum::Router {
 /// pushes to it, plus `/hub/v1/push` for collectors (with their own tokens).
 pub fn hub_app(hub: Arc<crate::hub::Hub>, cfg: HttpConfig) -> axum::Router {
     let mcp_hub = hub.clone();
+    let guard = cfg.injection_guard;
     let mcp = mcp_service(&cfg, move || {
-        Ok(crate::hub::HubServer::new(mcp_hub.clone()))
+        Ok(crate::hub::HubServer::new(mcp_hub.clone()).with_guard(guard))
     });
     let mut guarded = axum::Router::new();
     if cfg.api {
