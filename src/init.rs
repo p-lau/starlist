@@ -107,6 +107,7 @@ pub struct Detected {
 /// MCP clients with a settings file inside the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Client {
+    Codex,
     ClaudeCode,
     Cursor,
     VsCode,
@@ -114,7 +115,8 @@ pub enum Client {
 }
 
 impl Client {
-    pub const ALL: [Client; 4] = [
+    pub const ALL: [Client; 5] = [
+        Client::Codex,
         Client::ClaudeCode,
         Client::Cursor,
         Client::VsCode,
@@ -123,6 +125,7 @@ impl Client {
 
     pub fn name(self) -> &'static str {
         match self {
+            Client::Codex => "codex",
             Client::ClaudeCode => "claude-code",
             Client::Cursor => "cursor",
             Client::VsCode => "vscode",
@@ -132,6 +135,7 @@ impl Client {
 
     pub fn label(self) -> &'static str {
         match self {
+            Client::Codex => "Codex",
             Client::ClaudeCode => "Claude Code",
             Client::Cursor => "Cursor",
             Client::VsCode => "VS Code",
@@ -141,6 +145,7 @@ impl Client {
 
     pub fn parse(s: &str) -> Option<Client> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "codex" => Some(Client::Codex),
             "claude-code" | "claude" | "claudecode" => Some(Client::ClaudeCode),
             "cursor" => Some(Client::Cursor),
             "vscode" | "vs-code" | "copilot" => Some(Client::VsCode),
@@ -152,6 +157,7 @@ impl Client {
     /// The settings file, relative to the project.
     pub fn file(self) -> &'static str {
         match self {
+            Client::Codex => ".codex/config.toml",
             Client::ClaudeCode => ".mcp.json",
             Client::Cursor => ".cursor/mcp.json",
             Client::VsCode => ".vscode/mcp.json",
@@ -172,7 +178,7 @@ impl Client {
             (Client::ClaudeCode | Client::VsCode, Launch::Http(url)) => {
                 json!({"type": "http", "url": url})
             }
-            (Client::Cursor, Launch::Http(url)) => json!({"url": url}),
+            (Client::Codex | Client::Cursor, Launch::Http(url)) => json!({"url": url}),
             (Client::Gemini, Launch::Http(url)) => json!({"httpUrl": url}),
             (Client::ClaudeCode | Client::VsCode, Launch::Stdio { command, args }) => {
                 json!({"type": "stdio", "command": command, "args": args})
@@ -184,6 +190,7 @@ impl Client {
     /// Does the project already use this client?
     fn present(self, dir: &Path) -> bool {
         match self {
+            Client::Codex => dir.join(".codex").is_dir() || dir.join("AGENTS.md").is_file(),
             Client::ClaudeCode => {
                 dir.join(".mcp.json").is_file()
                     || dir.join(".claude").is_dir()
@@ -1082,6 +1089,12 @@ pub fn run(opts: &Options, run: Runner, prompt: &mut dyn Prompt) -> Result<Outco
             names.join(", ")
         );
     }
+    if written.contains(&Client::Codex) {
+        done.push_str("\n  Codex loads project settings in trusted projects only.");
+    }
+    if !written.is_empty() {
+        done.push_str("\n  Try asking your agent to run Starlist diagnose and explain new errors.");
+    }
     done.push_str("\n\nOther MCP clients:");
     done.push_str(&snippets(&launch, &written));
     prompt.say(&done);
@@ -1131,6 +1144,38 @@ fn own_command() -> String {
 fn client_write(dir: &Path, c: Client, launch: &Launch) -> Result<Option<Write>, String> {
     let path = dir.join(c.file());
     let entry = c.entry(launch);
+    if c == Client::Codex {
+        let (mut content, change) = match std::fs::read_to_string(&path) {
+            Ok(text) => (text, Change::Add),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), Change::Create),
+            Err(e) => return Err(e.to_string()),
+        };
+        let parse = |text: &str| {
+            text.parse::<toml::Table>()
+                .map_err(|_| "Cannot merge Codex TOML".to_string())
+        };
+        let old = parse(&content)?;
+        // Append only, preserving comments and user-defined settings.
+        let mut section = String::from("\n[mcp_servers.starlist]\n");
+        for (key, value) in entry.as_object().ok_or("Invalid MCP entry")? {
+            let _ = writeln!(section, "{key} = {value}");
+        }
+        let expected = parse(&section)?;
+        if let Some(existing) = old.get("mcp_servers").and_then(|m| m.get("starlist")) {
+            if existing == &expected["mcp_servers"]["starlist"] {
+                return Ok(None);
+            }
+            return Err("Existing Codex starlist settings differ. Left unchanged.".into());
+        }
+        content.push_str(&section);
+        parse(&content)?;
+        return Ok(Some(Write {
+            path,
+            content,
+            change,
+            what: c.label().to_string(),
+        }));
+    }
     let (mut root, change) = match std::fs::read_to_string(&path) {
         Err(_) => (Map::new(), Change::Create),
         Ok(text) if text.trim().is_empty() => (Map::new(), Change::Add),
@@ -1217,23 +1262,20 @@ pub fn snippets(launch: &Launch, skip: &[Client]) -> String {
             );
         }
     }
-    match launch {
-        Launch::Http(url) => {
-            let _ = write!(
-                s,
-                "\n  Windsurf:       {{\"mcpServers\":{{\"starlist\":{{\"serverUrl\":\"{url}\"}}}}}}  in ~/.codeium/windsurf/mcp_config.json\
-                 \n  Codex:          codex mcp add starlist --url {url}"
-            );
-        }
-        Launch::Stdio { command, args } => {
-            let entry = json!({"mcpServers": {"starlist": {"command": command, "args": args}}});
-            let _ = write!(
-                s,
-                "\n  Windsurf:       {entry}  in ~/.codeium/windsurf/mcp_config.json\
-                 \n  Codex:          codex mcp add starlist -- {}",
-                shell_join(command, args)
-            );
-        }
+    let (windsurf, codex) = match launch {
+        Launch::Http(url) => (json!({"serverUrl":url}), format!("--url {url}")),
+        Launch::Stdio { command, args } => (
+            json!({"command":command,"args":args}),
+            format!("-- {}", shell_join(command, args)),
+        ),
+    };
+    let entry = json!({"mcpServers":{"starlist":windsurf}});
+    let _ = write!(
+        s,
+        "\n  Windsurf:       {entry}  in ~/.codeium/windsurf/mcp_config.json"
+    );
+    if !skip.contains(&Client::Codex) {
+        let _ = write!(s, "\n  Codex:          codex mcp add starlist {codex}");
     }
     s
 }
