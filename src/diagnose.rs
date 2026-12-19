@@ -208,7 +208,7 @@ fn request_lines(store: &Store, id: &str, max: usize) -> Result<Vec<String>, Str
 }
 
 fn json_len(v: &Value) -> usize {
-    serde_json::to_string(v).map(|s| s.len()).unwrap_or(0)
+    crate::analysis::budget_json(v).len()
 }
 
 /// The likely causes of trouble in the window (since the latest deploy when it is recent,
