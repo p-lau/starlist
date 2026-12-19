@@ -144,3 +144,19 @@ Options:
 - `--keep` (keep logs and databases in `--work`, default `/tmp/starlist-bench`)
 
 To see a scenario's logs without an agent, run `python3 v1/simulate.py --scenario coupon-percent --out app.log` (or `v2/simulate.py`).
+
+## Offline Git and SQLite diagnosis check
+
+From the repository root, build with `cargo build --locked`. Run
+`python bench/incident_probe.py target/debug/starlist` (append `.exe` on Windows).
+This generates a real SQLite constraint error and Git checkout failure in temporary
+directories. It wraps the errors in simulated health traffic and calls Starlist over MCP.
+The check fails if either identifier disappears from the diagnosis.
+
+To compare providers, install and authenticate the native Codex and Claude Code CLIs.
+Append `--agent codex --agent claude` to send only the generated cases as prompts.
+This uses four calls per provider and may incur charges. Each call gets either the
+full fixture or the captured diagnosis. The JSON lines include the answer, elapsed
+time and whether it names the identifier. Review proposed remedies manually.
+Character counts are not token counts. These short diagnostic probes do not test code
+changes or replace the hidden checks in the shop benchmark.

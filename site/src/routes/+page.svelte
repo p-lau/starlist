@@ -135,18 +135,19 @@
 		<section class="hero">
 			<Orbit />
 			<div class="hero-copy wrap">
-				<p class="eyebrow">v1.0 · Open-source MCP server · Rust · MIT</p>
+				<p class="eyebrow">v1.1 · Open-source MCP server · Rust · MIT</p>
 				<h1>
 					Your logs,<br /><span class="shine">distilled for&nbsp;agents.</span>
 				</h1>
 				<p class="lede">
-					Your apps are stars. Starlist puts a small satellite in orbit around each one. It watches the
-					logs, groups them into patterns, scrubs out secrets and tells your AI agent what actually
-					changed, in a few hundred tokens instead of a firehose.
+					Starlist groups errors and redacts secrets before your agent reads the logs.
+					In our 300 MB simulated checkout test, Sonnet 5.5 used <strong>63% fewer tokens</strong>
+					and fixed 12/12 cases with either approach.
+					<a href="{repo}/tree/main/bench">See the benchmark</a>
 				</p>
 				<div class="ctas">
 					<a class="btn btn-primary" href="#install">Get started</a>
-					<a class="btn btn-ghost" href="/docs/">Read the docs</a>
+					<a class="btn btn-ghost" href="/demo.mp4">Watch 60s demo</a>
 				</div>
 			</div>
 		</section>
@@ -286,17 +287,18 @@
 				<p>Works with any language. Starlist only reads the text your app already writes, plain lines or JSON.</p>
 			</div>
 			<div class="install-grid stagger">
-				<CopyCode label="Install with Cargo" code="cargo install starlist" />
-				<CopyCode label="Or run the container" code="docker pull ghcr.io/p-lau/starlist:1" />
-				<CopyCode label="Find your logs and set up your agent" code="starlist init" />
-				<CopyCode label="Start it and leave it running" code="starlist serve" />
+				<CopyCode label="Install once with Cargo" code="cargo install --locked starlist" />
+				<CopyCode label="Claude Code" code="starlist init --stdio --client claude-code" />
+				<CopyCode label="Cursor" code="starlist init --stdio --client cursor" />
+				<CopyCode label="Codex (1.1+)" code="starlist init --stdio --client codex" />
 			</div>
 			<p class="install-note">
-				Prebuilt binaries for Linux, macOS and Windows are on the
-				<a href="{repo}/releases/latest" rel="noopener">releases page</a>. <code>starlist init</code> sets up
-				Claude Code, Cursor, VS Code or Gemini CLI; any other MCP client connects to
-				<code>http://127.0.0.1:7341/mcp</code>. While it runs, a small dashboard is at
-				<code>http://127.0.0.1:7341/</code>. The <a href="/docs/">docs</a> cover every tool and
+				Install with Cargo or download a <a href="{repo}/releases/latest">binary</a>.
+				Run only your agent’s command in your app directory. Select a log source and reload the agent.
+				Generate a fresh event, then ask it to run <code>diagnose</code>.
+				Codex requires a trusted project. For older builds see the
+				<a href="{repo}#set-it-up">Codex fallback</a>.
+				The <a href="/docs/">docs</a> cover every tool and
 				integrations with Docker, Kubernetes and CI.
 			</p>
 		</section>

@@ -4,14 +4,11 @@ Notable changes to starlist. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-### Added
-
-- Prompt-injection guard: MCP tool output defangs log text that reads like instructions to an agent (such as "ignore previous instructions", chat role tags, fake tool-call tags, or text addressed to an assistant) as `[untrusted: ...]`, strips hidden bidi, zero-width and tag characters, and sets `injection_suspected: true` on the object holding it. Stored data, the JSON API and the dashboard are unchanged. Turn it off with `--no-injection-guard` or `no-injection-guard = true`. The hub guards `list_services` too, and the server instructions tell the agent that marked text is data.
-
-## [1.1.0] - 2026-11-19
+## [1.1.0] - 2026-12-19
 
 ### Fixed
 
+- Prometheus event counters retain their totals when patterns expire or are evicted.
 - journald: a stack trace an app writes line by line (each line its own journal entry) is kept as one event again, instead of one pattern per frame.
 - Loki: Loki 3 labels each line with a `detected_level`, which split a stream's stack traces across patterns. Streams are now read by their own labels (`categorize-labels`), also when the query parses labels with `| json` or `| logfmt`.
 - Kubernetes: each container of a pod is read as its own stream, so a sidecar's lines no longer break the app's stack traces, and lines that arrive slightly out of time order from different containers are no longer skipped.
@@ -20,6 +17,8 @@ Notable changes to starlist. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- Run `starlist init --stdio --client codex` to configure the current project. Existing Codex settings are preserved.
+- Prompt-injection guard: MCP tool output defangs log text that reads like instructions to an agent (such as "ignore previous instructions", chat role tags, fake tool-call tags, or text addressed to an assistant) as `[untrusted: ...]`, strips hidden bidi, zero-width and tag characters, and sets `injection_suspected: true` on the object holding it. Stored data, the JSON API and the dashboard are unchanged. Turn it off with `--no-injection-guard` or `no-injection-guard = true`. The hub guards `list_services` too, and the server instructions tell the agent that marked text is data.
 - A hub now has push alerts: `/api/v1/alerts/stream` and `/api/v1/alerts` cover every service (alerts carry a `service` field), and `starlist hub` takes `--notify-url` and `--no-alerts`.
 - `starlist hub --prometheus` serves `/metrics` with a `service` label on every series.
 - `--max-patterns` (config key `max-patterns`, default 10000, 0 = no limit) on `serve`, `collect` and `hub`: a hard cap: past the limit, rarely seen patterns are removed first, then the least recently seen. `ingest` does not apply it; the next `serve`, `collect` or `hub` prune does. Patterns with a state, timing or split set by hand, and ERROR or FATAL patterns seen in the last 7 days, are kept. A removed pattern gets the same ID if seen again, but its first-seen time and totals start over.
