@@ -32,7 +32,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Cmd {
     /// Find this project's logs, write starlist.toml, and set up your agent's
-    /// MCP client (Claude Code, Cursor, VS Code, Gemini CLI). Asks before changing
+    /// MCP client (Codex, Claude Code, Cursor, VS Code, Gemini CLI). Asks before changing
     /// existing files.
     Init {
         /// The project directory.
@@ -45,7 +45,7 @@ enum Cmd {
         /// Show what would be written, and write nothing.
         #[arg(long)]
         dry_run: bool,
-        /// Clients to set up: claude-code, cursor, vscode, gemini (comma-separated),
+        /// Clients to set up: codex, claude-code, cursor, vscode, gemini (comma-separated),
         /// or "none". Default: the ones the project already uses, else Claude Code.
         #[arg(long)]
         client: Option<String>,
@@ -809,7 +809,7 @@ async fn main() -> Result<()> {
                     list.split(',')
                         .map(|c| {
                             starlist::init::Client::parse(c).with_context(|| {
-                                format!("unknown client '{c}'; use claude-code, cursor, vscode or gemini")
+                                format!("unknown client '{c}'; use codex, claude-code, cursor, vscode or gemini")
                             })
                         })
                         .collect::<Result<Vec<_>>>()?,

@@ -10,6 +10,10 @@ One 5 MB binary, about 11 MB of memory, and secrets are redacted before anything
 
 ---
 
+**63% fewer total tokens, with 12/12 fixes in both groups.** In our [300 MB benchmark](bench/README.md), Sonnet 5.5 used 978k tokens with Starlist versus 2,636k with raw logs. This was four log-dependent incidents in a simulated shop, repeated three times each. We saw little benefit when the code alone explained the bug.
+
+[Watch the 60-second walkthrough](site/static/demo.mp4) · [Connect your agent](#set-it-up)
+
 ## Before / after
 
 Checkout is failing for some users. You ask your agent what's wrong.
@@ -79,15 +83,19 @@ Or grab a prebuilt binary from the [latest release](https://github.com/p-lau/sta
 
 ## Set it up
 
-```sh
-cd your-app
-starlist init      # finds your logs, writes starlist.toml, connects your agent
-starlist serve     # leave it running
-```
+In your app directory, run **one** command for the agent you use. It starts Starlist automatically when you connect.
 
-That's it. `init` finds log files, Docker containers, systemd units, Kubernetes workloads and OpenTelemetry, asks what to watch, and adds starlist to the MCP settings of Claude Code, Cursor, VS Code or Gemini. It shows you every file before it writes it.
+| Agent | Command |
+| --- | --- |
+| Claude Code | `starlist init --stdio --client claude-code` |
+| Cursor | `starlist init --stdio --client cursor` |
+| Codex (this checkout) | `starlist init --stdio --client codex` |
 
-Any other MCP client can connect to `http://127.0.0.1:7341/mcp`, or run `starlist mcp --stdio`.
+Choose a log source, review the files, then reload your agent and approve the server. Codex reads project settings only in trusted projects. Generate a fresh log event, then ask **“Run Starlist diagnose. What changed in the last hour?”** File collection starts at the end by default. For existing logs set `from-start = true` in `starlist.toml` before connecting.
+
+For Codex on builds without `--client codex`, run `starlist init --client none`, then `starlist serve`. In another terminal run `codex mcp add starlist --url http://127.0.0.1:7341/mcp` to register the local server globally.
+
+For a shared collector and dashboard, run `starlist init` followed by `starlist serve`. Keep it running and connect clients to `http://127.0.0.1:7341/mcp`. Use `--dry-run` with init to preview settings.
 
 ## What your agent can ask
 
