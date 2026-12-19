@@ -32,7 +32,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Cmd {
     /// Find this project's logs, write starlist.toml, and set up your agent's
-    /// MCP client (Claude Code, Cursor, VS Code, Gemini CLI). Asks before changing
+    /// MCP client (Codex, Claude Code, Cursor, VS Code, Gemini CLI). Asks before changing
     /// existing files.
     Init {
         /// The project directory.
@@ -45,7 +45,7 @@ enum Cmd {
         /// Show what would be written, and write nothing.
         #[arg(long)]
         dry_run: bool,
-        /// Clients to set up: claude-code, cursor, vscode, gemini (comma-separated),
+        /// Clients to set up: codex, claude-code, cursor, vscode, gemini (comma-separated),
         /// or "none". Default: the ones the project already uses, else Claude Code.
         #[arg(long)]
         client: Option<String>,
@@ -116,8 +116,13 @@ enum Cmd {
         /// How long to keep hourly counts and metrics.
         #[arg(long, default_value = "400d")]
         history: String,
+        /// Most patterns to keep (0 = no limit). Above it, rarely seen patterns go first, then the least recently seen; patterns with a state, timing or manual split, and errors from the last 7 days, are kept. Applied by serve, collect and hub, not ingest.
+        #[arg(long, default_value_t = 10000)]
+        max_patterns: usize,
         #[command(flatten)]
         mcp: McpArgs,
+        #[command(flatten)]
+        alerts: AlertArgs,
     },
     /// Create a token a collector uses to push one service to a hub.
     #[cfg_attr(not(feature = "hub"), command(hide = true))]
@@ -293,6 +298,9 @@ struct SourceArgs {
     /// How long to keep hourly counts and metrics, like "400d".
     #[arg(long, default_value = "400d")]
     history: String,
+    /// Most patterns to keep (0 = no limit). Above it, rarely seen patterns go first, then the least recently seen; patterns with a state, timing or manual split, and errors from the last 7 days, are kept. Applied by serve, collect and hub, not ingest.
+    #[arg(long, default_value_t = 10000)]
+    max_patterns: usize,
     /// Version of the app being watched, recorded as a deploy marker at startup
     /// (when it differs from the release already live).
     #[arg(long, env = "STARLIST_VERSION")]
@@ -335,6 +343,10 @@ struct McpArgs {
     /// Don't serve the JSON API at /api/v1 (MCP only).
     #[arg(long)]
     no_api: bool,
+    /// Return log text to agents as is, without defanging text that reads like
+    /// instructions to an agent (prompt injection).
+    #[arg(long)]
+    no_injection_guard: bool,
     /// Let a web UI on this origin call the API from a browser, like
     /// "http://localhost:5173" (repeatable). Off by default.
     #[arg(long = "cors-origin")]
@@ -535,7 +547,7 @@ fn start_collection(
         .max(retention);
     store.set_meta("retention_secs", Some(&retention.to_string()))?;
     store.set_meta("history_secs", Some(&history.to_string()))?;
-    collector::spawn_pruner(store.clone(), retention, history);
+    collector::spawn_pruner(store.clone(), retention, history, src.max_patterns);
     if let Some(v) = src
         .app_version
         .as_deref()
@@ -709,6 +721,7 @@ async fn run_mcp(
     if mcp.stdio {
         eprintln!("starlist: serving MCP over stdio");
         let svc = LogServer::new(store)
+            .with_guard(!mcp.no_injection_guard)
             .with_alerts(alerts)
             .with_tools(mcp.tool_set()?.as_deref())
             .serve(rmcp::transport::stdio())
@@ -738,6 +751,7 @@ fn http_config(
         dashboard: api && !mcp.no_dashboard,
         prometheus: mcp.prometheus,
         tools: mcp.tool_set()?,
+        injection_guard: !mcp.no_injection_guard,
     })
 }
 
@@ -795,7 +809,7 @@ async fn main() -> Result<()> {
                     list.split(',')
                         .map(|c| {
                             starlist::init::Client::parse(c).with_context(|| {
-                                format!("unknown client '{c}'; use claude-code, cursor, vscode or gemini")
+                                format!("unknown client '{c}'; use codex, claude-code, cursor, vscode or gemini")
                             })
                         })
                         .collect::<Result<Vec<_>>>()?,
@@ -862,7 +876,9 @@ async fn main() -> Result<()> {
             no_raw,
             retention,
             history,
+            max_patterns,
             mcp,
+            alerts,
         } => {
             let hub = Arc::new(
                 starlist::hub::Hub::open(&dir, (!no_raw).then_some(raw_size))
@@ -873,7 +889,7 @@ async fn main() -> Result<()> {
             let history = starlist::analysis::parse_duration(&history)
                 .context("bad --history")?
                 .max(retention);
-            hub.spawn_pruner(retention, history);
+            hub.spawn_pruner(retention, history, max_patterns);
             let names = hub.names();
             eprintln!(
                 "starlist: hub in {} with {} service(s){}",
@@ -885,21 +901,26 @@ async fn main() -> Result<()> {
                     format!(": {}", names.join(", "))
                 }
             );
-            if mcp.prometheus {
-                eprintln!("starlist: --prometheus is not available on a hub yet; ignoring it");
+            let alert_cfg = (!alerts.no_alerts && (!mcp.stdio || alerts.notify_url.is_some()))
+                .then(|| starlist::alerts::AlertConfig {
+                    notify_url: alerts.notify_url.clone(),
+                    ..Default::default()
+                });
+            if let Some(cfg) = alert_cfg {
+                starlist::hub::spawn_alerts(hub.clone(), cfg);
             }
             if mcp.stdio {
                 eprintln!(
                     "starlist: serving hub MCP over stdio (collectors can't push over stdio)"
                 );
                 let svc = starlist::hub::HubServer::new(hub)
+                    .with_guard(!mcp.no_injection_guard)
                     .serve(rmcp::transport::stdio())
                     .await?;
                 svc.waiting().await?;
                 return Ok(());
             }
-            let mut cfg = http_config(&mcp, &dir.join("hub.db"), None)?;
-            cfg.prometheus = false;
+            let cfg = http_config(&mcp, &dir.join("hub.db"), None)?;
             eprintln!(
                 "starlist: collectors push to http://{}/hub/v1/push",
                 mcp.http

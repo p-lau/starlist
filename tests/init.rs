@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 //! `starlist init` and `starlist.toml` (issue #28).
 
 use clap::{Arg, ArgAction, Command};
@@ -409,4 +411,32 @@ fn config_file_goes_after_the_subcommand() {
     .map(OsString::from)
     .collect();
     assert_eq!(starlist::config::apply(&cli(), &mut args).unwrap(), None);
+}
+
+#[test]
+fn codex_preserves_project_settings_and_repeated_setup() {
+    let dir = temp_dir("codex project");
+    write(&dir, "app.log", "x\n");
+    let file = ".codex/config.toml";
+    let original = "# keep me\n[mcp_servers.other]\ncommand = 'other'\n";
+    write(&dir, file, original);
+    let mut options = opts(&dir);
+    options.stdio = true;
+    options.yes = true;
+    let run = || init::run(&options, &no_tools, &mut Script::new(&[])).unwrap();
+    run();
+    let text = read(&dir, file);
+    assert!(text.starts_with(original));
+    let config: toml::Table = text.parse().unwrap();
+    assert_eq!(
+        config["mcp_servers"]["starlist"]["args"][1].as_str(),
+        Some("--stdio")
+    );
+    run();
+    assert_eq!(read(&dir, file), text);
+    for contents in ["[invalid", "[mcp_servers.starlist]\ncommand = 'custom'"] {
+        write(&dir, file, contents);
+        run();
+        assert_eq!(read(&dir, file), contents);
+    }
 }

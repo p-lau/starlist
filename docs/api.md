@@ -8,7 +8,8 @@ UI.
 - Times are ISO 8601 in UTC with milliseconds (`2026-11-06T11:00:00.000Z`).
 - Counts and rates are numbers; rates are per hour.
 - Text is the full redacted sample or line (up to 8,000 characters), with no
-  stack-trace trimming.
+  stack-trace trimming. The API and the dashboard show it as stored; only MCP
+  tool output is defanged against prompt injection.
 - Lists page with `limit` and `offset` and say how many there are in `total`.
 - Errors are `{"error": "..."}` with status 400 (bad input), 404 (unknown
   pattern, request or route) or 500.
@@ -402,7 +403,8 @@ es.addEventListener("alert", (e) => console.log(JSON.parse(e.data)));
   service. Each line has `service`, and `services` gives each one's
   `events`, `first_offset_ms` and `last_offset_ms`. Order across services
   follows each host's clock.
-- `/alerts/stream` answers 404; push alerts aren't available on a hub yet.
+- `/alerts` and `/alerts/stream` cover every service and ignore `service`. The alert JSON is the same as on a collector plus a `service` field, and the summary starts with the service name (`api: New error pattern: ...`). Each service is watched on its own, so spacing and quiet periods apply per service. Both answer as on a collector when alerts are off (`--no-alerts`: `enabled: false`, and 404 for the stream).
+- `/metrics` (with `starlist hub --prometheus`) has the collector's metrics, each with a `service="NAME"` label, one series per service and level.
 
 Collectors push to `POST /hub/v1/push` with their own tokens, from
 `starlist hub-token SERVICE`. That route isn't part of this API.

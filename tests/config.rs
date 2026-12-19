@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 //! `starlist.toml` handling: `config::apply` and `config::to_args`.
 
 mod common;
@@ -15,6 +17,11 @@ fn cli() -> Command {
                 .arg(Arg::new("http").long("http"))
                 .arg(Arg::new("db").long("db"))
                 .arg(Arg::new("max").long("max"))
+                .arg(
+                    Arg::new("no-injection-guard")
+                        .long("no-injection-guard")
+                        .action(ArgAction::SetTrue),
+                )
                 .arg(
                     Arg::new("from-start")
                         .long("from-start")
@@ -84,6 +91,15 @@ fn bools_and_lists() {
     assert_eq!(flags("file = \"/a\"").unwrap(), ["--file", "/a"]);
     assert!(flags("from-start = \"yes\"").is_err());
     assert!(flags("http = [[1]]").is_err());
+}
+
+#[test]
+fn no_injection_guard_becomes_a_flag() {
+    assert_eq!(
+        flags("no-injection-guard = true").unwrap(),
+        ["--no-injection-guard"]
+    );
+    assert!(flags("no-injection-guard = false").unwrap().is_empty());
 }
 
 #[test]

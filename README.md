@@ -10,6 +10,10 @@ One 5 MB binary, about 11 MB of memory, and secrets are redacted before anything
 
 ---
 
+**63% fewer total tokens, with 12/12 fixes in both groups.** In our [300 MB benchmark](bench/README.md), Sonnet 5.5 used 978k tokens with Starlist versus 2,636k with raw logs. This was four log-dependent incidents in a simulated shop, repeated three times each. We saw little benefit when the code alone explained the bug.
+
+[Watch the 60-second walkthrough](site/static/demo.mp4) · [Connect your agent](#set-it-up)
+
 ## Before / after
 
 Checkout is failing for some users. You ask your agent what's wrong.
@@ -72,22 +76,26 @@ These are real answers from the [demo](#try-the-demo), which you can run yoursel
 ## Install
 
 ```sh
-cargo install starlist
+cargo install --locked starlist
 ```
 
 Or grab a prebuilt binary from the [latest release](https://github.com/p-lau/starlist/releases/latest) (Linux, macOS, Windows), or run the container `ghcr.io/p-lau/starlist:1`. See [deploy/](deploy/) for Docker Compose and Kubernetes.
 
 ## Set it up
 
-```sh
-cd your-app
-starlist init      # finds your logs, writes starlist.toml, connects your agent
-starlist serve     # leave it running
-```
+In your app directory, run **one** command for the agent you use. It starts Starlist automatically when you connect.
 
-That's it. `init` finds log files, Docker containers, systemd units, Kubernetes workloads and OpenTelemetry, asks what to watch, and adds starlist to the MCP settings of Claude Code, Cursor, VS Code or Gemini. It shows you every file before it writes it.
+| Agent | Command |
+| --- | --- |
+| Claude Code | `starlist init --stdio --client claude-code` |
+| Cursor | `starlist init --stdio --client cursor` |
+| Codex (1.1+) | `starlist init --stdio --client codex` |
 
-Any other MCP client can connect to `http://127.0.0.1:7341/mcp`, or run `starlist mcp --stdio`.
+Choose a log source, review the files, then reload your agent and approve the server. Codex reads project settings only in trusted projects. Generate a fresh log event, then ask **“Run Starlist diagnose. What changed in the last hour?”** File collection starts at the end by default. For existing logs set `from-start = true` in `starlist.toml` before connecting.
+
+For Codex on builds without `--client codex`, run `starlist init --client none`, then `starlist serve`. In another terminal run `codex mcp add starlist --url http://127.0.0.1:7341/mcp` to register the local server globally.
+
+For a shared collector and dashboard, run `starlist init` followed by `starlist serve`. Keep it running and connect clients to `http://127.0.0.1:7341/mcp`. Use `--dry-run` with init to preview settings.
 
 ## What your agent can ask
 
@@ -113,7 +121,7 @@ Every tool is in [docs/tools.md](docs/tools.md). Tool definitions cost tokens on
 1. **Collect** from files, stdin, Docker, journald, Kubernetes, OpenTelemetry or Loki ([sources](docs/sources.md)).
 2. **Redact** emails, IPs, tokens, API keys, passwords and card numbers before anything is stored.
 3. **Group** similar lines into patterns. A pattern's ID stays the same across restarts and hosts.
-4. **Store** counts in SQLite: every 10 seconds for a week, then hourly for 400 days.
+4. **Store** counts in SQLite: every 10 seconds for a week, then hourly for 400 days. Patterns with no counts left are removed, and `--max-patterns` (default 10000) caps how many are kept.
 5. **Answer** questions about those patterns, sized to fit an agent's context.
 
 ## Also included
@@ -121,7 +129,7 @@ Every tool is in [docs/tools.md](docs/tools.md). Tool definitions cost tokens on
 - **Dashboard** at `http://127.0.0.1:7341/` for people.
 - **JSON API** at `/api/v1` for your own scripts and UIs ([docs/api.md](docs/api.md)).
 - **Alerts** pushed to a subscribed agent or a webhook (`--notify-url`).
-- **Hub** to gather many services in one place, for when you run more than one app.
+- **Hub** to gather many services in one place, for when you run more than one app. It has its own push alerts (`--notify-url`, `--no-alerts`, and an SSE stream at `/api/v1/alerts/stream`, each alert naming its service) and, with `--prometheus`, a `/metrics` endpoint with a `service` label on every series.
 - **`starlist-ci`** to explain why a CI run failed, by comparing it with the last passing run ([ci/README.md](ci/README.md)).
 - **Prometheus** metrics and NDJSON export.
 
@@ -141,6 +149,7 @@ Open `http://127.0.0.1:7341/`, or point your agent at it and ask what went wrong
 - Listens on `127.0.0.1` by default. Beyond localhost it requires a bearer token.
 - No TLS of its own: put a reverse proxy in front, or use an SSH tunnel.
 - Redaction can't know every secret your app logs. Add `--redact` rules, or use `--no-raw` to keep no raw lines at all.
+- Log text can be written by an attacker (a search query, a header). Tools defang text that reads like instructions to an agent ("ignore previous instructions", role tags such as `<|im_start|>`, fake tool calls, hidden bidi or zero-width characters): the phrase is returned as `[untrusted: ...]`, invisible characters are removed, and the object holding it gets `"injection_suspected": true`. Stored data is unchanged, and the API and dashboard show it as stored. Heuristics miss things, so keep treating log text as data. `--no-injection-guard` (or `no-injection-guard = true` in `starlist.toml`) turns it off.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -148,7 +157,6 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 - Lines without a timestamp get the time they were read.
 - Patterns are kept forever, so logs full of one-off free text grow the pattern table without limit.
-- A hub has no push alerts or Prometheus endpoint of its own yet.
 
 ## Development
 
