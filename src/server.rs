@@ -319,8 +319,11 @@ impl LogServer {
         self
     }
 
-    fn out(&self, r: AResult) -> Result<String, String> {
-        out(self.guard, r)
+    fn out(&self, build: impl FnOnce() -> AResult) -> Result<String, String> {
+        out(
+            self.guard,
+            analysis::GUARDED_OUTPUT.sync_scope(self.guard, build),
+        )
     }
 
     /// Let clients subscribe to the whats_new resource and get alerts.
@@ -344,7 +347,7 @@ impl LogServer {
         if let Some(a) = self.alerts.as_ref().and_then(|a| a.latest()) {
             v["latest_alert"] = a.to_json(now);
         }
-        self.out(Ok(v))
+        out(self.guard, Ok(v))
     }
 
     #[tool(
@@ -353,15 +356,17 @@ impl LogServer {
     )]
     fn diagnose(&self, Parameters(a): Parameters<DiagnoseArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        self.out(crate::diagnose::diagnose(
-            &self.store,
-            a.window.as_deref(),
-            a.min_level.as_deref(),
-            a.limit.unwrap_or(3).clamp(1, 10),
-            budget(a.max_chars, d),
-            d,
-            analysis::now(),
-        ))
+        self.out(|| {
+            crate::diagnose::diagnose(
+                &self.store,
+                a.window.as_deref(),
+                a.min_level.as_deref(),
+                a.limit.unwrap_or(3).clamp(1, 10),
+                budget(a.max_chars, d),
+                d,
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -377,15 +382,17 @@ impl LogServer {
             d,
             analysis::now(),
         )?;
-        self.out(analysis::whats_new(
-            &self.store,
-            a.window.as_deref(),
-            a.baseline.as_deref(),
-            a.min_level.as_deref(),
-            &page,
-            d,
-            now,
-        ))
+        self.out(|| {
+            analysis::whats_new(
+                &self.store,
+                a.window.as_deref(),
+                a.baseline.as_deref(),
+                a.min_level.as_deref(),
+                &page,
+                d,
+                now,
+            )
+        })
     }
 
     #[tool(
@@ -393,14 +400,16 @@ impl LogServer {
         annotations(read_only_hint = true)
     )]
     fn verify_fix(&self, Parameters(a): Parameters<VerifyFixArgs>) -> Result<String, String> {
-        self.out(analysis::verify_fix(
-            &self.store,
-            &a.pattern_id,
-            &a.since,
-            a.before.as_deref(),
-            detail(&a.detail)?,
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::verify_fix(
+                &self.store,
+                &a.pattern_id,
+                &a.since,
+                a.before.as_deref(),
+                detail(&a.detail)?,
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -419,14 +428,16 @@ impl LogServer {
             d,
             analysis::now(),
         )?;
-        self.out(analysis::compare_deploy(
-            &self.store,
-            a.at.as_deref(),
-            a.before.as_deref(),
-            &page,
-            d,
-            now,
-        ))
+        self.out(|| {
+            analysis::compare_deploy(
+                &self.store,
+                a.at.as_deref(),
+                a.before.as_deref(),
+                &page,
+                d,
+                now,
+            )
+        })
     }
 
     #[tool(
@@ -442,15 +453,17 @@ impl LogServer {
             d,
             analysis::now(),
         )?;
-        self.out(analysis::list_patterns(
-            &self.store,
-            a.since.as_deref().unwrap_or("24h"),
-            a.min_level.as_deref(),
-            a.contains.as_deref(),
-            &page,
-            d,
-            now,
-        ))
+        self.out(|| {
+            analysis::list_patterns(
+                &self.store,
+                a.since.as_deref().unwrap_or("24h"),
+                a.min_level.as_deref(),
+                a.contains.as_deref(),
+                &page,
+                d,
+                now,
+            )
+        })
     }
 
     #[tool(
@@ -458,14 +471,16 @@ impl LogServer {
         annotations(read_only_hint = true)
     )]
     fn get_pattern(&self, Parameters(a): Parameters<GetPatternArgs>) -> Result<String, String> {
-        self.out(analysis::get_pattern(
-            &self.store,
-            &a.pattern_id,
-            a.samples,
-            budget(a.max_chars, detail(&a.detail)?),
-            detail(&a.detail)?,
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::get_pattern(
+                &self.store,
+                &a.pattern_id,
+                a.samples,
+                budget(a.max_chars, detail(&a.detail)?),
+                detail(&a.detail)?,
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -474,16 +489,18 @@ impl LogServer {
     )]
     fn get_context(&self, Parameters(a): Parameters<GetContextArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        self.out(analysis::get_context(
-            &self.store,
-            a.pattern_id.as_deref(),
-            a.at.as_deref(),
-            a.before.unwrap_or(20),
-            a.after.unwrap_or(20),
-            budget(a.max_chars, d),
-            d,
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::get_context(
+                &self.store,
+                a.pattern_id.as_deref(),
+                a.at.as_deref(),
+                a.before.unwrap_or(20),
+                a.after.unwrap_or(20),
+                budget(a.max_chars, d),
+                d,
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -492,13 +509,15 @@ impl LogServer {
     )]
     fn get_request(&self, Parameters(a): Parameters<GetRequestArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        self.out(analysis::get_request(
-            &self.store,
-            &a.request_id,
-            budget(a.max_chars, d),
-            d,
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::get_request(
+                &self.store,
+                &a.request_id,
+                budget(a.max_chars, d),
+                d,
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -510,14 +529,16 @@ impl LogServer {
         )
     )]
     fn add_marker(&self, Parameters(a): Parameters<AddMarkerArgs>) -> Result<String, String> {
-        self.out(analysis::add_marker(
-            &self.store,
-            &a.name,
-            a.note.as_deref(),
-            a.at.as_deref(),
-            a.deploy.unwrap_or(false),
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::add_marker(
+                &self.store,
+                &a.name,
+                a.note.as_deref(),
+                a.at.as_deref(),
+                a.deploy.unwrap_or(false),
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -532,16 +553,18 @@ impl LogServer {
         &self,
         Parameters(a): Parameters<SetPatternStateArgs>,
     ) -> Result<String, String> {
-        self.out(analysis::set_pattern_state(
-            &self.store,
-            &a.pattern_id,
-            a.state.as_deref(),
-            a.timing.as_deref(),
-            a.ignore_for.as_deref(),
-            a.ignore_count,
-            a.note.as_deref(),
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::set_pattern_state(
+                &self.store,
+                &a.pattern_id,
+                a.state.as_deref(),
+                a.timing.as_deref(),
+                a.ignore_for.as_deref(),
+                a.ignore_count,
+                a.note.as_deref(),
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -550,13 +573,15 @@ impl LogServer {
     )]
     fn get_release(&self, Parameters(a): Parameters<GetReleaseArgs>) -> Result<String, String> {
         let d = detail(&a.detail)?;
-        self.out(analysis::get_release(
-            &self.store,
-            a.name.as_deref(),
-            budget(a.max_chars, d),
-            d,
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::get_release(
+                &self.store,
+                a.name.as_deref(),
+                budget(a.max_chars, d),
+                d,
+                analysis::now(),
+            )
+        })
     }
 
     #[tool(
@@ -571,7 +596,7 @@ impl LogServer {
         &self,
         Parameters(a): Parameters<MergePatternsArgs>,
     ) -> Result<String, String> {
-        self.out(analysis::merge_patterns(&self.store, &a.pattern_ids))
+        self.out(|| analysis::merge_patterns(&self.store, &a.pattern_ids))
     }
 
     #[tool(
@@ -583,11 +608,7 @@ impl LogServer {
         )
     )]
     fn split_pattern(&self, Parameters(a): Parameters<SplitPatternArgs>) -> Result<String, String> {
-        self.out(analysis::split_pattern(
-            &self.store,
-            &a.pattern_id,
-            a.pattern_ids.as_deref(),
-        ))
+        self.out(|| analysis::split_pattern(&self.store, &a.pattern_id, a.pattern_ids.as_deref()))
     }
 
     #[tool(
@@ -595,12 +616,14 @@ impl LogServer {
         annotations(read_only_hint = true)
     )]
     fn list_markers(&self, Parameters(a): Parameters<ListMarkersArgs>) -> Result<String, String> {
-        self.out(analysis::list_markers(
-            &self.store,
-            a.limit.unwrap_or(20),
-            budget(a.max_chars, Detail::Brief),
-            analysis::now(),
-        ))
+        self.out(|| {
+            analysis::list_markers(
+                &self.store,
+                a.limit.unwrap_or(20),
+                budget(a.max_chars, Detail::Brief),
+                analysis::now(),
+            )
+        })
     }
 }
 
