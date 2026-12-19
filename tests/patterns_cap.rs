@@ -47,6 +47,28 @@ const OLD_B: &str = "WARN bravo queue stalled";
 const FRESH: &str = "WARN charlie heartbeat late";
 
 #[test]
+fn cumulative_events_survive_eviction_expiry_and_reappearance() {
+    let s = store();
+    let t = now();
+    for text in [OLD_A, OLD_B, FRESH] {
+        put(&s, text, t - 40.0 * D, 3);
+    }
+    let check = |events, active| {
+        assert_eq!(
+            s.level_totals().unwrap(),
+            vec![("WARN".to_owned(), events, active)]
+        );
+    };
+    check(9, 3);
+    s.cap_patterns(2, t).unwrap();
+    check(9, 1);
+    s.rollup(t - 7.0 * D, Some(t - 14.0 * D)).unwrap();
+    check(9, 0);
+    put(&s, OLD_A, t, 2);
+    check(11, 1);
+}
+
+#[test]
 fn expiry_removes_aged_out_patterns_and_their_rows() {
     let s = store();
     let t = now();

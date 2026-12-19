@@ -189,6 +189,8 @@ impl Store {
                 id TEXT PRIMARY KEY, template TEXT NOT NULL, level TEXT, exc_type TEXT,
                 first_seen REAL NOT NULL, last_seen REAL NOT NULL, total INTEGER NOT NULL DEFAULT 0,
                 last_sample_ts REAL);
+             CREATE TABLE IF NOT EXISTS retired_events(
+                level TEXT PRIMARY KEY, total INTEGER NOT NULL) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS counts(
                 pattern_id TEXT NOT NULL, bucket INTEGER NOT NULL, n INTEGER NOT NULL,
                 PRIMARY KEY(pattern_id, bucket)) WITHOUT ROWID;
@@ -761,7 +763,11 @@ impl Store {
     pub fn level_totals(&self) -> R<Vec<(String, i64, i64)>> {
         let conn = self.conn();
         let mut st = conn.prepare_cached(
-            "SELECT COALESCE(level, 'INFO'), SUM(total), COUNT(*) FROM patterns GROUP BY 1",
+            "SELECT level, SUM(events), SUM(active) FROM (
+                SELECT COALESCE(level, 'INFO') AS level, SUM(total) AS events, COUNT(*) AS active
+                FROM patterns GROUP BY 1
+                UNION ALL SELECT level, total, 0 FROM retired_events
+             ) GROUP BY level",
         )?;
         let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         rows.collect()
@@ -1442,6 +1448,14 @@ fn delete_patterns(
     if n == 0 {
         return Ok(0);
     }
+    // Preserve cumulative counters in the same transaction as expiry or eviction.
+    tx.execute(
+        "INSERT INTO retired_events(level, total)
+         SELECT COALESCE(level, 'INFO'), SUM(total) FROM patterns
+         WHERE id IN (SELECT id FROM doomed) GROUP BY 1
+         ON CONFLICT(level) DO UPDATE SET total = retired_events.total + excluded.total",
+        [],
+    )?;
     for sql in [
         "DELETE FROM counts WHERE pattern_id IN (SELECT id FROM doomed)",
         "DELETE FROM hourly WHERE pattern_id IN (SELECT id FROM doomed)",
