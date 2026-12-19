@@ -135,7 +135,7 @@
 		<section class="hero">
 			<Orbit />
 			<div class="hero-copy wrap">
-				<p class="eyebrow">v1.0 · Open-source MCP server · Rust · MIT</p>
+				<p class="eyebrow">v1.1 · Open-source MCP server · Rust · MIT</p>
 				<h1>
 					Your logs,<br /><span class="shine">distilled for&nbsp;agents.</span>
 				</h1>
@@ -290,7 +290,7 @@
 				<CopyCode label="Install once with Cargo" code="cargo install --locked starlist" />
 				<CopyCode label="Claude Code" code="starlist init --stdio --client claude-code" />
 				<CopyCode label="Cursor" code="starlist init --stdio --client cursor" />
-				<CopyCode label="Codex (source build)" code="starlist init --stdio --client codex" />
+				<CopyCode label="Codex (1.1+)" code="starlist init --stdio --client codex" />
 			</div>
 			<p class="install-note">
 				Install with Cargo or download a <a href="{repo}/releases/latest">binary</a>.

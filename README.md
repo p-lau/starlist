@@ -89,7 +89,7 @@ In your app directory, run **one** command for the agent you use. It starts Star
 | --- | --- |
 | Claude Code | `starlist init --stdio --client claude-code` |
 | Cursor | `starlist init --stdio --client cursor` |
-| Codex (this checkout) | `starlist init --stdio --client codex` |
+| Codex (1.1+) | `starlist init --stdio --client codex` |
 
 Choose a log source, review the files, then reload your agent and approve the server. Codex reads project settings only in trusted projects. Generate a fresh log event, then ask **“Run Starlist diagnose. What changed in the last hour?”** File collection starts at the end by default. For existing logs set `from-start = true` in `starlist.toml` before connecting.
 

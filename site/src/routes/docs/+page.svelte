@@ -200,7 +200,7 @@ tools = "core"`;
 		<h3>3. Connect your agent</h3>
 		<p>
 			While <code>starlist serve</code> runs, the MCP endpoint is <code>http://127.0.0.1:7341/mcp</code>
-			(streamable HTTP). <code>init</code> already set up Codex (source build), Claude Code, Cursor, VS Code or Gemini CLI if
+			(streamable HTTP). <code>init</code> already set up Codex (1.1+), Claude Code, Cursor, VS Code or Gemini CLI if
 			the project uses them. By hand, for Claude Code:
 		</p>
 		<Code title="Claude Code" code={connect} />
